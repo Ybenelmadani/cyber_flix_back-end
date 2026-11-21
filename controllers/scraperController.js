@@ -410,7 +410,7 @@ function detectProvider(url, name) {
   if (urlLower.includes("ddownload")) return "DDownload";
   if (urlLower.includes("mdiaload")) return "Mdiaload";
   if (urlLower.includes("updown")) return "UpDown";
-  if (urlLower.includes("vidtube")) return "VidTube";
+  if (urlLower.includes("vidtube") || urlLower.includes("videotube")) return "VidTube";
   if (urlLower.includes("giga")) return "Giga";
   if (urlLower.includes("drive.google")) return "Google Drive";
   if (urlLower.includes("mega.nz") || urlLower.includes("mega.co")) return "Mega";
@@ -419,7 +419,7 @@ function detectProvider(url, name) {
   if (urlLower.includes("krakenfiles")) return "KrakenFiles";
   if (urlLower.includes("vikingfile")) return "VikingFile";
   if (urlLower.includes("koramaup")) return "KoramaUp";
-  if (urlLower.includes("1cloudfile")) return "1Cloudfile";
+  if (urlLower.includes("1cloudfile") || urlLower.includes("cloudfile")) return "CloudFile";
   if (urlLower.includes("bowfile")) return "BowFile";
   if (urlLower.includes("send.now") || urlLower.includes("send.cm")) return "Send";
   
@@ -435,7 +435,9 @@ function detectProvider(url, name) {
   if (nameLower.includes("ddownload")) return "DDownload";
   if (nameLower.includes("mdiaload")) return "Mdiaload";
   if (nameLower.includes("updown")) return "UpDown";
-  if (nameLower.includes("vidtube")) return "VidTube";
+  if (nameLower.includes("vidtube") || nameLower.includes("videotube")) return "VidTube";
+  if (nameLower.includes("cloudfile")) return "CloudFile";
+  if (nameLower.includes("bowfile")) return "BowFile";
   if (nameLower.includes("giga")) return "Giga";
   if (nameLower.includes("google")) return "Google Drive";
   if (nameLower.includes("mega")) return "Mega";
@@ -744,61 +746,85 @@ const scrapeEgyDead = async (title, year, isTV = false, season = null, episode =
   }
 };
 
+const TOPCINEMA_DOMAINS = [
+  "https://topcinemaa.one",
+  "https://topcinema.film",
+  "https://web2.topcinema.io",
+  "https://topcinemaa.live"
+];
+
+const fetchTopCinemaHtml = async (pathOrUrl) => {
+  for (const domain of TOPCINEMA_DOMAINS) {
+    const targetUrl = pathOrUrl.startsWith("http") ? pathOrUrl : `${domain}${pathOrUrl}`;
+    try {
+      const res = await axios.get(targetUrl, {
+        ...SCRAPER_REQUEST_OPTIONS,
+        headers: { ...SCRAPER_REQUEST_OPTIONS.headers, Referer: `${domain}/` }
+      });
+      if (res.data) return { data: res.data, domain, url: targetUrl };
+    } catch {
+      // try next domain
+    }
+  }
+  return null;
+};
+
 /**
  * Scrape TopCinema
  */
 const scrapeTopCinema = async (title, year, isTV = false, season = null, episode = null) => {
   try {
-    let searchQuery = title;
-    const searchUrl = `https://topcinema.film/search/?query=${encodeURIComponent(searchQuery)}&type=all`;
-    const { data: searchHtml } = await axios
-      .get(searchUrl, { ...SCRAPER_REQUEST_OPTIONS, headers: { ...SCRAPER_REQUEST_OPTIONS.headers, Referer: 'https://topcinema.film/' } })
-      .catch(() => axios.get(`https://web2.topcinema.io/?s=${encodeURIComponent(searchQuery)}`, SCRAPER_REQUEST_OPTIONS))
-      .catch(() => axios.get(`https://topcinemaa.live/?s=${encodeURIComponent(searchQuery)}`, SCRAPER_REQUEST_OPTIONS));
-    
-    const $search = cheerio.load(searchHtml);
     let bestLink = null;
     let bestScore = -999;
-    
-    $search('a').each((_, el) => {
-      const href = $search(el).attr('href');
-      if (href && (href.includes('topcinema') || href.includes('topcinma'))) {
-        const score = isTV 
-          ? scoreTVLink(href, title, season, episode)
-          : scoreMovieLink(href, title, year);
-        if (score > bestScore) {
-          bestScore = score;
-          bestLink = href;
+    let activeDomain = TOPCINEMA_DOMAINS[0];
+
+    const scanLinks = ($doc, domain) => {
+      $doc("a").each((_, el) => {
+        const href = $doc(el).attr("href");
+        if (href && (href.includes("topcinema") || href.includes("topcinma") || href.startsWith("/"))) {
+          const fullHref = href.startsWith("http") ? href : `${domain}${href}`;
+          const score = isTV 
+            ? scoreTVLink(fullHref, title, season, episode)
+            : scoreMovieLink(fullHref, title, year);
+          if (score > bestScore) {
+            bestScore = score;
+            bestLink = fullHref;
+          }
+        }
+      });
+    };
+
+    // 1. First search page
+    const searchRes = await fetchTopCinemaHtml(`/search/?query=${encodeURIComponent(title)}&type=all`);
+    if (searchRes) {
+      activeDomain = searchRes.domain;
+      scanLinks(cheerio.load(searchRes.data), activeDomain);
+    }
+
+    // 2. If TV show episode is not found on page 1, check subsequent offsets (e.g. offset 2, 3, 4)
+    if (isTV && (!bestLink || bestScore < 10)) {
+      for (let offset = 2; offset <= 4; offset++) {
+        const pageRes = await fetchTopCinemaHtml(`/search/?query=${encodeURIComponent(title)}&type=all&offset=${offset}`);
+        if (pageRes) {
+          scanLinks(cheerio.load(pageRes.data), pageRes.domain);
+          if (bestLink && bestScore >= 50) break;
         }
       }
-    });
+    }
 
-    // If TV show episode is not on page 1, check page 2 of search results
-    if (isTV && (!bestLink || bestScore < 10)) {
-      try {
-        const searchPage2Url = `https://topcinema.film/page/2/search/?query=${encodeURIComponent(searchQuery)}&type=all`;
-        const { data: page2Html } = await axios
-          .get(searchPage2Url, { ...SCRAPER_REQUEST_OPTIONS, headers: { ...SCRAPER_REQUEST_OPTIONS.headers, Referer: 'https://topcinema.film/' } })
-          .catch(() => axios.get(`https://web2.topcinema.io/page/2/?s=${encodeURIComponent(searchQuery)}`, SCRAPER_REQUEST_OPTIONS))
-          .catch(() => axios.get(`https://topcinemaa.live/page/2/?s=${encodeURIComponent(searchQuery)}`, SCRAPER_REQUEST_OPTIONS));
-        const $page2 = cheerio.load(page2Html);
-        $page2('a').each((_, el) => {
-          const href = $page2(el).attr('href');
-          if (href && (href.includes('topcinema') || href.includes('topcinma'))) {
-            const score = scoreTVLink(href, title, season, episode);
-            if (score > bestScore) {
-              bestScore = score;
-              bestLink = href;
-            }
-          }
-        });
-      } catch {
-        // Page 2 may not exist, silently proceed
+    // 3. If TV show still not found, search with Season term directly (e.g. "The Wire الموسم الاول")
+    if (isTV && (!bestLink || bestScore < 10) && season) {
+      const sNum = Number(season);
+      const seasonTerm = arabicNumbers[sNum]?.[2] || arabicNumbers[sNum]?.[0] || sNum;
+      const targetedQuery = `${title} الموسم ${seasonTerm}`;
+      const targetedRes = await fetchTopCinemaHtml(`/search/?query=${encodeURIComponent(targetedQuery)}&type=all`);
+      if (targetedRes) {
+        scanLinks(cheerio.load(targetedRes.data), targetedRes.domain);
       }
     }
 
     if (!bestLink || bestScore < 10) {
-      console.log(`TopCinema: No good match found for ${searchQuery} (Best score: ${bestScore})`);
+      console.log(`TopCinema: No good match found for ${title} (Best score: ${bestScore})`);
       return null;
     }
 
@@ -806,12 +832,10 @@ const scrapeTopCinema = async (title, year, isTV = false, season = null, episode
 
     // TopCinema often has a /download/ subpage
     const downloadPageUrl = bestLink.endsWith("/") ? `${bestLink}download/` : `${bestLink}/download/`;
-    
-    const { data: downloadHtml } = await axios
-      .get(downloadPageUrl, SCRAPER_REQUEST_OPTIONS)
-      .catch(() => axios.get(bestLink, SCRAPER_REQUEST_OPTIONS));
-    
-    const $dl = cheerio.load(downloadHtml.data || downloadHtml);
+    const dlRes = (await fetchTopCinemaHtml(downloadPageUrl)) || (await fetchTopCinemaHtml(bestLink));
+    if (!dlRes) return null;
+
+    const $dl = cheerio.load(dlRes.data);
     const servers = [];
     const seenUrls = new Set();
     
@@ -820,7 +844,11 @@ const scrapeTopCinema = async (title, year, isTV = false, season = null, episode
       const url = $el.attr("href");
       const text = $el.text().toLowerCase();
       
-      const hosts = ["1fichier", "mixdrop", "dood", "uptobox", "nitroflare", "ddownload", "mdiaload", "updown", "vidtube", "giga", "drive.google", "mega.nz", "audinifer", "minochinos", "streamhg", "earnvids"];
+      const hosts = [
+        "1fichier", "mixdrop", "dood", "uptobox", "nitroflare", "ddownload",
+        "mdiaload", "updown", "vidtube", "videotube", "tube", "cloudfile", "bowfile",
+        "giga", "drive.google", "mega.nz", "audinifer", "minochinos", "streamhg", "earnvids"
+      ];
       if (url && url.startsWith("http") && !seenUrls.has(url)) {
         const matchedHost = hosts.find(h => url.includes(h) || text.includes(h));
         if (matchedHost) {
@@ -832,7 +860,6 @@ const scrapeTopCinema = async (title, year, isTV = false, season = null, episode
           }
           
           const quality = text.includes("1080") ? "1080p" : text.includes("720") ? "720p" : text.includes("480") ? "480p" : "HD";
-          
           const inferredType = inferScrapedSourceType(url, providerName);
           
           // Push as a download server
@@ -845,7 +872,7 @@ const scrapeTopCinema = async (title, year, isTV = false, season = null, episode
             quality
           });
           
-          // If it's playable, also push it as an embed server so it shows in "Watch now"
+          // If it's playable, also push it as an embed server so it shows in "Watch now" / External servers
           if (inferredType === "embed" || inferredType === "mp4" || inferredType === "hls") {
              servers.push({
                name: rawName || `${providerName} ${quality}`,

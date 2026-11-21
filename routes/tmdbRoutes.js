@@ -22,11 +22,14 @@ const {
   getOnTheAirTvShows,
   getMovieWatchProviders,
   getTvWatchProviders,
+  getMovieSimilar,
+  getTvSimilar,
 } = require("../controllers/tmdbController");
 
 router.get("/popular", getPopularMovies);
 router.get("/search", searchMovies);
 router.get("/multi/search", searchMulti);
+router.get("/movie/:id/similar", getMovieSimilar);
 router.get("/movie/:id", getMovieDetails);
 router.get("/genre/:genreId", getMoviesByGenre);
 router.get("/genres", getMovieGenres);
@@ -42,6 +45,7 @@ router.get("/tv/genres", getTvGenres);
 router.get("/tv/trending/:timeWindow?", getTrendingTvShows);
 router.get("/tv/top-rated", getTopRatedTvShows);
 router.get("/tv/on-the-air", getOnTheAirTvShows);
+router.get("/tv/:id/similar", getTvSimilar);
 router.get("/tv/:id/watch/providers", getTvWatchProviders);
 router.get("/tv/:id/season/:seasonNumber", getTvSeasonDetails);
 router.get(

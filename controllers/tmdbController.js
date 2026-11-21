@@ -404,6 +404,30 @@ const getTvWatchProviders = async (req, res) => {
   }
 };
 
+const getMovieSimilar = async (req, res) => {
+  try {
+    const response = await tmdbGet(`/movie/${req.params.id}/similar`, {
+      language: getRequestLanguage(req),
+      extraParams: { page: getRequestPage(req) },
+    });
+    res.json(response.data);
+  } catch (error) {
+    sendTmdbError(res, "Unable to fetch similar movies", error);
+  }
+};
+
+const getTvSimilar = async (req, res) => {
+  try {
+    const response = await tmdbGet(`/tv/${req.params.id}/similar`, {
+      language: getRequestLanguage(req),
+      extraParams: { page: getRequestPage(req) },
+    });
+    res.json(response.data);
+  } catch (error) {
+    sendTmdbError(res, "Unable to fetch similar TV shows", error);
+  }
+};
+
 module.exports = {
   getPopularMovies,
   searchMovies,
@@ -426,4 +450,6 @@ module.exports = {
   getOnTheAirTvShows,
   getMovieWatchProviders,
   getTvWatchProviders,
+  getMovieSimilar,
+  getTvSimilar,
 };
