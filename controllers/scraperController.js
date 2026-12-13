@@ -747,6 +747,7 @@ const scrapeEgyDead = async (title, year, isTV = false, season = null, episode =
 };
 
 const TOPCINEMA_DOMAINS = [
+  "https://topcineema.com",
   "https://topcinemaa.one",
   "https://topcinema.film",
   "https://web2.topcinema.io",
@@ -781,7 +782,7 @@ const scrapeTopCinema = async (title, year, isTV = false, season = null, episode
     const scanLinks = ($doc, domain) => {
       $doc("a").each((_, el) => {
         const href = $doc(el).attr("href");
-        if (href && (href.includes("topcinema") || href.includes("topcinma") || href.startsWith("/"))) {
+        if (href && (href.includes("topcinema") || href.includes("topcineema") || href.includes("topcinma") || href.startsWith("/"))) {
           const fullHref = href.startsWith("http") ? href : `${domain}${href}`;
           const score = isTV 
             ? scoreTVLink(fullHref, title, season, episode)
