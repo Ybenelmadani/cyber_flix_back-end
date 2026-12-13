@@ -342,7 +342,10 @@ const resolveEgyDeadEpisodeUrl = async (searchHtml, title, season, episode) => {
   const uniqSeriesLinks = [...new Set(seriesLinks)];
 
   // A) Direct episode link in search results matching SxxExx
-  const directEp = uniqEpisodeLinks.find((h) => egyUrlHasEpisode(h, sNum, eNum));
+  const directEp = uniqEpisodeLinks.find((h) =>
+    egyTitleInUrl(h, title) &&
+    (egyUrlHasEpisode(h, sNum, eNum) || scoreTVLink(h, title, sNum, eNum) >= 140)
+  );
   if (directEp) {
     console.log(`EgyDead: direct episode match in search: ${directEp}`);
     return directEp;
@@ -586,9 +589,9 @@ const scrapeEgyDeadCA = async (title, year, isTV = false, season = null, episode
 const scrapeEgyDead = async (title, year, isTV = false, season = null, episode = null) => {
   try {
     const searchQuery = title;
-    const searchUrl = `https://tv10.egydead.live/?s=${encodeURIComponent(searchQuery)}`;
+    const searchUrl = `https://tv11.egydead.live/?s=${encodeURIComponent(searchQuery)}`;
 
-    console.log(`Searching for '${searchQuery}' on tv10.egydead.live...`);
+    console.log(`Searching for '${searchQuery}' on tv11.egydead.live...`);
     let searchHtml = null;
     try {
       const res = await axios.get(searchUrl, {
